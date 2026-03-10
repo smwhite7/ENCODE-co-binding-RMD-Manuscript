@@ -1,0 +1,85 @@
+```{r region reformat}
+options(scipen = 100, digits = 4)
+# full_1<-read.table(paste(topics_path[1],"0_BS_clusters.hepg2.commonFactors.nofiltering.101222.d150.min3.full.txt",sep=""), sep="\t", header=FALSE)
+full_1<-read.table(paste(topics_path[1],"0_BS_clusters.hepg2.commonfactors.qval.102722.d150.min3.full.txt",sep=""), sep="\t", header=FALSE)
+colnames(full_1)<-c("Region", "Length", 	"#Sites", 	"TFs", 	"TFIDs"	, "Signals", 	"Pos", 	"Motifs", 	"#Motif")
+test<-str_split_fixed(full_1$Region, ":", 2)
+test_2<-str_split_fixed(test[,2], "-", 2)
+full_1$chr<-test[,1]
+full_1$chr<-paste("chr",as.character(full_1$chr), sep="")
+full_1$start<-as.numeric(test_2[,1])
+full_1$end<-as.numeric(test_2[,2])
+## identify HOT sites
+full_1$d<-rownames(full_1)
+full_1_GR<-unique(makeGRangesFromDataFrame(full_1[,c("chr", "start", "end", "d")], keep.extra.columns=TRUE, ignore.strand=TRUE, 
+                                          seqinfo=NULL, seqnames.field=c("chr"),start.field="start",end.field=c("end"),
+                                          starts.in.df.are.0based=FALSE))
+# HOT_GR<-unique(makeGRangesFromDataFrame(hotsites_1, keep.extra.columns=FALSE, ignore.strand=TRUE, 
+# #                                           seqinfo=NULL, seqnames.field=c("V1"),start.field="V2",end.field=c("V3"), starts.in.df.are.0based=FALSE)) ## 
+# ol<-findOverlapsOfPeaks(full_GR, HOT_GR)
+# ol_df<-ol$overlappingPeaks$`full_GR///HOT_GR`
+# full_1$hotsites<-ifelse(full_1$d %in% ol_df$d, "HOT", "COLD")
+
+# full_2<-read.table(paste(topics_path[2],"0_BS_clusters.k562.commonFactors.nofiltering.101222.d150.min3.full.txt",sep=""), sep="\t", header=FALSE)
+full_2<-read.table(paste(topics_path[2],"0_BS_clusters.k562.commonfactors.qval.102722.d150.min3.full.txt",sep=""), sep="\t", header=FALSE)
+colnames(full_2)<-c("Region", "Length", 	"#Sites", 	"TFs", 	"TFIDs"	, "Signals", 	"Pos", 	"Motifs", 	"#Motif")
+test<-str_split_fixed(full_2$Region, ":", 2)
+test_2<-str_split_fixed(test[,2], "-", 2)
+full_2$chr<-test[,1]
+full_2$chr<-paste("chr",as.character(full_2$chr), sep="")
+full_2$start<-as.numeric(test_2[,1])
+full_2$end<-as.numeric(test_2[,2])
+## identify HOT sites
+full_2$d<-rownames(full_2)
+full_2_GR<-unique(makeGRangesFromDataFrame(full_2[,c("chr", "start", "end", "d")], keep.extra.columns=TRUE, ignore.strand=TRUE, 
+                                          seqinfo=NULL, seqnames.field=c("chr"),start.field="start",end.field=c("end"),
+                                          starts.in.df.are.0based=FALSE))
+# HOT_GR<-unique(makeGRangesFromDataFrame(hotsites_2, keep.extra.columns=FALSE, ignore.strand=TRUE, 
+#                                           seqinfo=NULL, seqnames.field=c("V1"),start.field="V2",end.field=c("V3"), starts.in.df.are.0based=FALSE))
+# ol<-findOverlapsOfPeaks(full_GR, HOT_GR)
+# ol_df<-ol$overlappingPeaks$`full_GR///HOT_GR`
+# full_2$hotsites<-ifelse(full_2$d %in% ol_df$d, "HOT", "COLD")
+
+full_annotation_list<-list(full_1, full_2)
+names(full_annotation_list)<-cell_line_vec
+
+## plot factors co-bound per region density plot
+factors.per.region.df<-full_annotation_list[[1]]
+factors.per.region.df$group<-names(full_annotation_list)[1]
+for (i in 1:nrow(factors.per.region.df)){
+  factors.per.region.df$unique.factors.per.region[i]<-length(unique(unlist(str_split(factors.per.region.df$TFs[i], ','))))
+}
+factors.per.region.df<-factors.per.region.df[,c("group", "#Sites", "unique.factors.per.region")]
+tmp.df<-full_annotation_list[[2]]
+tmp.df$group<-names(full_annotation_list)[2]
+for (i in 1:nrow(tmp.df)){
+  tmp.df$unique.factors.per.region[i]<-length(unique(unlist(str_split(tmp.df$TFs[i], ','))))
+}
+factors.per.region.df<-rbind(factors.per.region.df, tmp.df[,c("group", "#Sites", "unique.factors.per.region")])
+colnames(factors.per.region.df)<-c("group", "factors.per.region", "unique.factors.per.region")
+fpr.plot<-ggplot(factors.per.region.df, aes(x=log2(unique.factors.per.region), fill=group))+
+  geom_density(alpha=0.4)+
+  # geom_histogram()+
+  theme_classic() + 
+  theme(axis.text.y = element_text(size=16), legend.position = "right") +
+  xlab("Factors per Region (log2)")+
+  scale_fill_manual(values=c("HepG2" = "#DE2B7C", "K562" = "#2BD5DE"))
+# ggsave(fpr.plot, file=paste(result_path, "factors_per_region.density.pdf", sep=""), width=5, height=4)
+fpr.plot
+mean(factors.per.region.df$unique.factors.per.region[factors.per.region.df$group=="HepG2"])
+mean(factors.per.region.df$unique.factors.per.region[factors.per.region.df$group=="K562"])
+wilcox.test(unique.factors.per.region ~ group, data=factors.per.region.df)
+
+## make master table of regions and module annotation
+for (p in 1:length(cell_line_vec)){
+  cl.tmp<-cell_line_vec[[p]]
+  w.sub<-word_assign_list[[p]]
+  full.sub<-full_annotation_list[[p]]
+  ## dcast word file
+  w.sub.dcast<-reshape2::dcast(w.sub[,c("d", "z")], d~z)
+  w.sub.dcast.tmp<-w.sub.dcast[,2:ncol(w.sub.dcast)]
+  w.sub.dcast.tmp[w.sub.dcast.tmp>0]<-1
+  w.sub.dcast.tmp$d<-w.sub.dcast$d
+  w.sub.dcast.tmp<-plyr::join(w.sub.dcast.tmp, full.sub[,c("chr", "start", "end", "d", "TFs")], by="d", type="left")
+  write.table(w.sub.dcast.tmp, paste(result_path, cl.tmp, ".full.region.assignments.txt", sep=""), sep="\t", quote=FALSE, row.names = FALSE)
+}

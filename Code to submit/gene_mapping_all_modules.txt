@@ -1,0 +1,98 @@
+```{r gene mapping all modules}
+annoData <- toGRanges(EnsDb.Hsapiens.v86, feature="gene")
+
+k562.module.genes<-list()
+hepg2.module.genes<-list()
+for (p in 1:length(cell_line_vec)){
+  ## retrieve module data for cell line
+  cl.tmp<-cell_line_vec[[p]]
+  fzs<-factor_zscore_output_list[[cl.tmp]]
+  wa.sub<-word_assign_list[[cl.tmp]]
+  for (j in 1:nrow(fzs)){
+      topics<-rownames(fzs)[j]
+      word_sub_d<-unique(wa.sub$d[wa.sub$z %in% topics])
+      full_df<-full_annotation_list[[cl.tmp]]
+      ## subset full detailed df based on d value for these regions
+      full_df.sub<-full_df[full_df$d %in% unique(word_sub_d),]
+      ## remove HOT sites
+      # full_df.sub<-full_df.sub[full_df.sub$hotsites=="COLD",] ## unnecessary for this part but can do
+      ## limit width of regions
+      full_df.sub<-full_df.sub[(full_df.sub$end-full_df.sub$start<=2000),]
+      ## gene annotation
+      ## for promoters keep gene assignments based on location (-/+ 500bp of TSS)
+      full_GR.sub<-unique(makeGRangesFromDataFrame(full_df.sub[,c("chr", "start", "end", "d")], keep.extra.columns=TRUE, 
+                                                   ignore.strand=TRUE, seqinfo=NULL, seqnames.field=c("chr"),
+                                                   start.field="start",end.field=c("end"), starts.in.df.are.0based=FALSE))
+      overlaps.anno <- annotatePeakInBatch(full_GR.sub, AnnotationData=annoData, select = "all")
+      overlaps.anno<-overlaps.anno[!is.na(overlaps.anno$distancetoFeature),]
+      overlaps.anno.tss<-overlaps.anno[between(overlaps.anno$distancetoFeature, -1500,1500),]
+      overlaps.anno.tss <- addGeneIDs(annotatedPeak=overlaps.anno.tss, 
+                              orgAnn="org.Hs.eg.db", 
+                              feature_id_type="ensembl_gene_id",
+                              IDs2Add="symbol")
+
+      ## for non-promoters use pchic data
+      not.tss.subset<-overlaps.anno[!between(overlaps.anno$distancetoFeature, -1500, 1500),]
+      not.tss.pchic.ol<-findOverlapsOfPeaks(unique(not.tss.subset[,"d"]), pchic_list[[cl.tmp]], maxgap = 1000)
+      names_pchic<-not.tss.pchic.ol$peaklist$`unique.not.tss.subset....d...///pchic_list..cl.tmp..`@elementMetadata$peakNames@unlistData
+      not.tss.pchic.ol_peaks<-as.data.frame(not.tss.pchic.ol$all.peaks$pchic_list..cl.tmp..[not.tss.pchic.ol$all.peaks$pchic_list..cl.tmp..@ranges@NAMES
+                                                                                       %in% names_pchic,])
+      not.tss.pchic.ol_peaks<-plyr::join(not.tss.pchic.ol_peaks,
+                                         not.tss.pchic.ol$overlappingPeaks$`unique.not.tss.subset....d...///pchic_list..cl.tmp..`[,c("bait_chr", "bait_start", "bait_end", "avg_score", "d")], 
+                                         by=c("bait_chr", "bait_start", "bait_end", "avg_score"), type="inner")
+      not.tss.pchic.ol_peaksGR<-unique(makeGRangesFromDataFrame(not.tss.pchic.ol_peaks[,c("bait_chr", "bait_start", "bait_end", "avg_score", "d")], 
+                                                                keep.extra.columns=TRUE, ignore.strand=TRUE, seqinfo=NULL, 
+                                                                seqnames.field=c("bait_chr"), start.field="bait_start", 
+                                                                end.field=c("bait_end"), starts.in.df.are.0based=FALSE))
+      not.tss.pchic.ol_peaks.anno <- annotatePeakInBatch(not.tss.pchic.ol_peaksGR, AnnotationData=annoData, select = "all")
+      not.tss.pchic.ol_peaks.anno<-not.tss.pchic.ol_peaks.anno[between(not.tss.pchic.ol_peaks.anno$shortestDistance, -1500, 1500),]
+      not.tss.pchic.ol_peaks.anno <- addGeneIDs(annotatedPeak=not.tss.pchic.ol_peaks.anno, 
+                                orgAnn="org.Hs.eg.db", 
+                                feature_id_type="ensembl_gene_id",
+                                IDs2Add="symbol")
+
+      ## combine TSS and non-TSS results
+      overlaps.anno.tss_sub<-as.data.frame(overlaps.anno.tss)
+      overlaps.anno.tss_sub<-overlaps.anno.tss_sub[,c("seqnames", "start", "end","symbol", "d")]
+      overlaps.anno.tss_sub.GR<-unique(makeGRangesFromDataFrame(overlaps.anno.tss_sub, keep.extra.columns=TRUE, 
+                                                   ignore.strand=TRUE, seqinfo=NULL, seqnames.field=c("seqnames"),
+                                                   start.field="start",end.field=c("end"), starts.in.df.are.0based=FALSE))
+      ## add interaction score to promoters
+      tss.pchic.ol<-findOverlapsOfPeaks(overlaps.anno.tss_sub.GR, pchic_list.baitonly[[cl.tmp]], maxgap = 2500)
+      tss.pchic.ol.df<-as.data.frame(tss.pchic.ol$overlappingPeaks$`overlaps.anno.tss_sub.GR///pchic_list.baitonly..cl.tmp..`)
+      tss.pchic.ol.df<-tss.pchic.ol.df[,c("seqnames", "start", "end","symbol", "d", "avg_score")]
+      overlaps.anno.tss_sub$avg_score<-NA ## if don't overlap PCHiC data give NA
+      overlaps.anno.tss_sub<-overlaps.anno.tss_sub[!(overlaps.anno.tss_sub$start %in% tss.pchic.ol.df$start & 
+                                                       overlaps.anno.tss_sub$end %in% tss.pchic.ol.df$end),]
+      tss.pchic.ol.df<-tss.pchic.ol.df[!(tss.pchic.ol.df$start %in% overlaps.anno.tss_sub$start & 
+                                                       tss.pchic.ol.df$end %in% overlaps.anno.tss_sub$end),]
+      
+      not.tss.pchic.ol_peaks.anno_sub<-as.data.frame(not.tss.pchic.ol_peaks.anno)
+      not.tss.pchic.ol_peaks.anno_sub<-not.tss.pchic.ol_peaks.anno_sub[,c("seqnames", "start", "end","symbol","d",  "avg_score")]
+      #################
+      # if (state.tmp=="promoter"){
+      #   combined_genes<-rbind(tss.pchic.ol.df,overlaps.anno.tss_sub) ## only promoter mapped
+      # } else if (state.tmp=="enhancer"){
+      # # combined_genes<-rbind(tss.pchic.ol.df,overlaps.anno.tss_sub, not.tss.pchic.ol_peaks.anno_sub)
+      #   combined_genes<-not.tss.pchic.ol_peaks.anno_sub
+      # } else {
+      #   combined_genes<-rbind(tss.pchic.ol.df,overlaps.anno.tss_sub, not.tss.pchic.ol_peaks.anno_sub)
+      # }
+      combined_genes<-rbind(tss.pchic.ol.df,overlaps.anno.tss_sub, not.tss.pchic.ol_peaks.anno_sub)
+      #################
+      combined_genes<-combined_genes[!is.na(combined_genes$symbol),]
+      combined_genes<-combined_genes[!duplicated(combined_genes$symbol),]## if bound promoter that is kept over PCHiC interaction
+      combined_genes<-plyr::join(combined_genes, expression_celline, by="symbol", type="left")
+      combined_genes<-combined_genes[!is.na(combined_genes$log2fc),]
+      if (p==2){
+        k562.module.genes[[j]]<-combined_genes
+        names(k562.module.genes)[j]<-topics
+      } else {hepg2.module.genes[[j]]<-combined_genes
+      names(hepg2.module.genes)[j]<-topics
+      }
+  }
+}
+
+saveRDS(k562.module.genes, file = paste(result_path, "K563.modulemappedgenes.within1500.list.rds", sep=""))
+saveRDS(hepg2.module.genes, file = paste(result_path, "HepG2.modulemappedgenes.within1500.list.rds", sep=""))
+```

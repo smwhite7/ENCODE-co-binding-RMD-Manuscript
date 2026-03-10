@@ -1,0 +1,304 @@
+```{r define similar modules}
+row_dend = as.dendrogram(hclust(amap::Dist((as.matrix(factor_combined_df[,!colnames(factor_combined_df) %in% "group"])), method="pearson"), method="average"))
+cutree.clusters <- cutree(row_dend, h=0.3)
+cutree.df<-data.frame("clusters"=cutree.clusters, "modules" = names(cutree.clusters))
+similar_path<-paste(result_path, "similar.modules/", sep="")
+
+
+similar.modules.k<-cutree.df$clusters[cutree.df$modules %like% "_k"]
+similar.modules.h<-cutree.df$clusters[cutree.df$modules %notlike% "_k"]
+similar.modules.df<-cutree.df[cutree.df$clusters %in% similar.modules.k & cutree.df$clusters %in% similar.modules.h, ]
+similar.modules.df$cell.line<-ifelse(similar.modules.df$modules %like% "_k", "K562", "HepG2")
+```
+
+
+```{r similar modules - plot dotplot}
+
+
+row_dend = as.dendrogram(hclust(amap::Dist((as.matrix(factor_combined_df[,!colnames(factor_combined_df) %in% "group"])), method="pearson"), method="average"))
+# row_dend = as.dendrogram(hclust(amap::Dist((as.matrix(mod_zscore_output_df[,!colnames(mod_zscore_output_df) %in% "group"])), method="pearson"), method="average"))
+cutree.clusters <- cutree(row_dend, h=0.3)
+cutree.df<-data.frame("clusters"=cutree.clusters, "modules" = names(cutree.clusters))
+similar_path<-paste(result_path, "similar.modules/", sep="")
+
+
+similar.modules.k<-cutree.df$clusters[cutree.df$modules %like% "_k"]
+similar.modules.h<-cutree.df$clusters[cutree.df$modules %notlike% "_k"]
+similar.modules.df<-cutree.df[cutree.df$clusters %in% similar.modules.k & cutree.df$clusters %in% similar.modules.h, ]
+similar.modules.df$cell.line<-ifelse(similar.modules.df$modules %like% "_k", "K562", "HepG2")
+factor_combined_df.similar<-factor_combined_df[rownames(factor_combined_df) %in% similar.modules.df$modules,]
+factor_combined_df.similar<-factor_combined_df.similar[,!colSums(factor_combined_df.similar[,1:(ncol(factor_combined_df.similar)-1)])==0]
+factor_combined_df.similar$group<-ifelse(rownames(factor_combined_df.similar) %like% "_k", "K562", "HepG2")
+
+  
+##### organize by dendrogram
+dend<-as.dendrogram(hclust(amap::Dist(t(as.matrix(factor_combined_df.similar[,!colnames(factor_combined_df.similar) %in% "group"])), method="euclidean"), method="ward.D"))
+row_dend = as.dendrogram(hclust(amap::Dist((as.matrix(factor_combined_df.similar[,!colnames(factor_combined_df.similar) %in% "group"])), method="pearson"), method="average")) 
+df.tmp<-factor_combined_df.similar[,!colnames(factor_combined_df.similar) %in% "group"]
+
+order<-order.dendrogram(row_dend)
+df.tmp<-df.tmp[order,]
+order<-order.dendrogram(dend)
+df.tmp<-df.tmp[,order]
+df.tmp$topic<-rownames(df.tmp)
+df.tmp$group<-ifelse(df.tmp$topic %like% "_k", "K562", "HepG2")
+test<-reshape2::melt(df.tmp, id.vars=c("topic", "group"))
+test$topic<-as.character(test$topic)
+test$value[test$value==0]<-NA
+test$topic<-factor(test$topic, levels=unique(test$topic))
+dot_plot<-ggplot(test, aes(x = topic, y = variable)) +
+  geom_point(aes(size = value, color = group)) +
+  # geom_point(aes(size = 1,color = value)) +
+  theme_bw(base_size = 14) +
+  coord_flip() +
+  # scale_colour_gradient(limits=c(0, 10), low="red") +
+  scale_fill_viridis_c(option = "plasma")+
+  ylab(NULL) +
+  theme(axis.text.x = element_text(angle = 45, vjust = 1, hjust=1, size=14), 
+        panel.grid.major.x = element_blank())+
+  scale_size_continuous(range = c(0,4))
+dot_plot
+# ggsave(plot=dot_plot, filename = paste(similar_path, "simialrmodules.dotplot.pdf", sep=""), width=20, height=10,useDingbats=FALSE)
+
+## evaluate "drivers" only (z score > 2)
+# std<-2
+# combined<-file[file$X %in% topics,]
+# combined_sub<-combined[,!(colnames(combined) %in% c("X", "group"))]
+# combined_sub<-combined_sub[,colSums(combined_sub) > 0]
+# combined_sub[combined_sub < std]<-0
+# combined_sub<-combined_sub[,!colSums(combined_sub)==0]
+# dend<-as.dendrogram(hclust(Dist(t(as.matrix(combined_sub)), method="pearson"), method="average"))
+#   order<-order.dendrogram(dend)
+# combined_sub<-combined_sub[,order]
+# combined_sub$group<-combined$group
+# combined_sub$topic<-combined$X
+# test<-reshape2::melt(combined_sub, id.vars=c("topic", "group"))
+# test$topic<-as.character(test$topic)
+# test$value[test$value==0]<-NA
+# test$topic<-factor(test$topic, levels=unique(test$topic))
+# dot_plot<-ggplot(test, aes(x = topic, y = variable)) +
+#   geom_point(aes(size = value, color = group)) +
+#   theme_bw(base_size = 14) +
+#   coord_flip() +
+#   # scale_colour_gradient(limits=c(0, 0.10), low="red") +
+#   ylab(NULL) +
+#   theme(axis.text.x = element_text(angle = 45, vjust = 1, hjust=1, size=10),
+#         panel.grid.major.x = element_blank())
+# dot_plot
+# ggsave(plot=dot_plot, filename = paste("/labs/mpsnyder/smwhite4/RMD/Compare_Datasets_CommonFactors/k562.vs.hepg2.entire_topic_model/", name, "stdDev", std
+                                       # ,".cluster.dotplot.pdf", sep=""), width=15, height=8)
+
+# write.csv(unique(test$variable), paste("/labs/mpsnyder/smwhite4/RMD/Compare_Datasets_CommonFactors/k562.vs.hepg2.entire_topic_model/", name, "stdDev", std
+                                       # ,".cluster.FactorNames.csv", sep=""))
+
+
+##### organize by dendrogram
+dend<-as.dendrogram(hclust(amap::Dist(t(as.matrix(similar.modules.df.dcast[,!colnames(similar.modules.df.dcast) %in% "group"])), method="euclidean"), method="ward.D"))
+row_dend = as.dendrogram(hclust(amap::Dist((as.matrix(similar.modules.df.dcast[,!colnames(similar.modules.df.dcast) %in% "group"])), method="pearson"), method="average")) 
+df.tmp<-similar.modules.df.dcast[,!colnames(similar.modules.df.dcast) %in% "group"]
+
+order<-order.dendrogram(row_dend)
+df.tmp<-df.tmp[order,]
+order<-order.dendrogram(dend)
+df.tmp<-df.tmp[,order]
+df.tmp$topic<-rownames(df.tmp)
+df.tmp$group<-ifelse(df.tmp$topic %like% "_k", "K562", "HepG2")
+test<-reshape2::melt(df.tmp, id.vars=c("topic", "group"))
+test$topic<-as.character(test$topic)
+test$value[test$value==0]<-NA
+test$topic<-factor(test$topic, levels=unique(test$topic))
+dot_plot<-ggplot(test, aes(x = topic, y = variable)) +
+  geom_point(aes(size = value, color = group)) +
+  # geom_point(aes(size = 1,color = value)) +
+  theme_bw(base_size = 14) +
+  coord_flip() +
+  # scale_colour_gradient(limits=c(0, 10), low="red") +
+  scale_fill_viridis_c(option = "plasma")+
+  ylab(NULL) +
+  theme(axis.text.x = element_text(angle = 90, vjust = 1, hjust=1, size=14), 
+        panel.grid.major.x = element_blank())+
+  scale_size_continuous(range = c(0,4))
+dot_plot
+ggsave(plot=dot_plot, filename = paste(similar_path, "simialrmodules.dotplot.CORE.pdf", sep=""), width=10, height=5,useDingbats=FALSE)
+
+
+```
+
+```{r similar modules - pathway enrichment Nov 2024 (based on full module gene mapping)}
+## pathway enrichment plot for all module (K562 and HepG2)
+
+k562.module.genes <- readRDS(paste(result_path, "K563.modulemappedgenes.within1500.list.rds", sep=""))
+hepg2.module.genes <- readRDS(paste(result_path, "HepG2.modulemappedgenes.within1500.list.rds", sep=""))
+
+## load similar factor df
+similar_path<-"/labs/mpsnyder/smwhite4/RMD/Compare_Datasets_CommonFactors/k562.vs.hepg2.entire_topic_model/Final.List.CommonFactorsModel/similar.modules/"
+similar.modules.df<-read.table(paste(similar_path, "similar.modules.df.txt", sep=""), sep="\t", stringsAsFactors = FALSE, header=TRUE)
+similar.modules.df$modules<-gsub("\\_.*", "", similar.modules.df$modules)
+### module gene mapping saved as result_path/K562.modulemappedgenes.list.rds and result_path/HepG2.modulemappedgenes.list.rds
+
+# dir.create(paste(result_path, "Module_Pathway_Enrichment", sep=""))
+# all_gene_sets = msigdbr(species = "Homo sapiens")
+# C5_db<-as.data.frame(msigdbr(species = "Homo sapiens", category = "C5") %>% dplyr::select(gs_name, entrez_gene, gene_symbol))
+C5_db<-as.data.frame(msigdbr(species = "Homo sapiens", category = "C5", subcategory = "GO:BP") %>% dplyr::select(gs_name, entrez_gene, gene_symbol))
+H_db<-as.data.frame(msigdbr(species = "Homo sapiens", category = "H") %>% dplyr::select(gs_name, entrez_gene, gene_symbol))
+gene.db.list<-list(C5_db, H_db)
+                   # as.data.frame(msigdbr(species = "Homo sapiens", category = "H") %>% dplyr::select(gs_name, entrez_gene, gene_symbol)))
+hepg2_c5_list<-list()
+hepg2_h_list<-list()
+hepg2.pe.list<-list(hepg2_c5_list, hepg2_h_list)
+k562_c5_list<-list()
+k562_h_list<-list()
+k562.pe.list<-list(k562_c5_list, k562_h_list)
+for (p in 1:length(cell_line_vec)){
+  cl.tmp<-cell_line_vec[p]
+  if (cl.tmp=="HepG2"){
+    names.tmp<-names(hepg2.module.genes[names(hepg2.module.genes) %in% similar.modules.df$modules[similar.modules.df$cell.line==cl.tmp]])
+    gene.list.tmp<-hepg2.module.genes[names.tmp]
+    pe.list<-hepg2.pe.list
+  } else {
+    names.tmp<-names(k562.module.genes[names(k562.module.genes) %in% similar.modules.df$modules[similar.modules.df$cell.line==cl.tmp]])
+    gene.list.tmp<-k562.module.genes[names.tmp]
+    pe.list<-k562.pe.list
+    }
+  for (k in 1:length(gene.db.list)){
+    db<-gene.db.list[[k]]
+  for (i in 1:length(gene.list.tmp)){
+    mod<-names(gene.list.tmp)[i]
+    tmp<-gene.list.tmp[[i]]
+    ## November 2024 change, only keep top 500 expressed genes
+    n<-500
+    if (cl.tmp=="HepG2"){
+      tmp<-tmp[order(tmp$HepG2, decreasing=T),]
+    } else {
+      tmp<-tmp[order(tmp$K562, decreasing=T),]
+    }
+    enrich_gene_list <- enricher(unique(tmp$symbol[1:n]), TERM2GENE=db[,c("gs_name", "gene_symbol")], pAdjustMethod = "fdr", maxGSSize=500)
+    temp_df<-enrich_gene_list@result[order(enrich_gene_list@result$pvalue),]
+    # bar_enrich<-ggplot(temp_df[1:20,], aes(x=reorder(Description,-pvalue) , y=-log10(pvalue))) +
+    # geom_bar(stat='identity',position=position_dodge())+ theme_classic() +
+    # theme(axis.text.x = element_text(angle = 0)) +
+    # theme(legend.title = element_blank()) +
+    # xlab("")+ ylab("-log10 (Pvalue)")+
+    # ggtitle(paste(names(dataset_list[j])))+
+    # coord_flip()
+    # ggsave(plot=bar_enrich, filename = paste(paste(result_path, cell_line2,".Module_Pathway_Enrichment/", sep=""), "Module_", mod, "barplot", 
+    #                                          paste(names(dataset_list[j])), ".pdf", sep=""), width=15, height=8)
+    # write.csv(enrich_gene_list@result,  paste(paste(result_path, cell_line2,".Module_Pathway_Enrichment/", sep=""), "Module_", mod, "barplot", 
+                                             # paste(names(dataset_list[j])), ".csv", sep=""), row.names = FALSE, quote = FALSE)
+    pe.list[[k]][[i]]<-enrich_gene_list@result
+    names(pe.list[[k]])[i]<-mod
+    print(paste("Done with ", cl.tmp, " ", mod, sep=""))
+    print(paste("i = ", i, sep=""))
+  }
+    if (cl.tmp=="HepG2"){
+      hepg2.pe.list[[k]]<-pe.list[[k]]
+    } else {
+      k562.pe.list[[k]]<-pe.list[[k]]}
+  }
+}
+
+## move into dataframe and only keep top 10 pathways
+for (i in 1:length(k562.pe.list)){
+  ## gather list for specific gene database
+  k562_sub.list<-k562.pe.list[[i]]
+  hepg2_sub.list<-hepg2.pe.list[[i]]
+  ## combine module data into single dataframe for each cell line
+  k562_sub.df<-k562_sub.list[[1]]
+  k562_sub.df$z<-names(k562_sub.list)[1]
+  k562_sub.df<-k562_sub.df[order(k562_sub.df$qvalue),]
+  k562_top_10<-k562_sub.df$Description[1:50]
+    ## keep only pathways with high significance (<0.01)
+    for (k in 2:length(k562_sub.list)){
+    tmp_df<-k562_sub.list[[k]]
+    tmp_df$z<-names(k562_sub.list)[k]
+    tmp_df<-tmp_df[order(tmp_df$qvalue),]
+    tmp<-tmp_df[tmp_df$pvalue<=0.01,]
+    if (nrow(tmp)>=50){
+      tmp_vec<-tmp$Description[1:50]
+    } else {tmp_vec<-tmp$Description}
+    k562_top_10<-c(k562_top_10, tmp_vec) ## if want to just keep top 10 pathways
+    k562_sub.df<-rbind(k562_sub.df, tmp_df)
+    }
+    #### do for HepG2
+    hepg2_sub.df<-hepg2_sub.list[[1]]
+    hepg2_sub.df<-hepg2_sub.list[[1]]
+    hepg2_sub.df$z<-names(hepg2_sub.list)[1]
+    hepg2_sub.df<-hepg2_sub.df[order(hepg2_sub.df$qvalue),]
+    hepg2_top_10<-hepg2_sub.df$Description[1:50]
+    ## keep only pathways with high significance (<0.01)
+    for (k in 2:length(hepg2_sub.list)){
+    tmp_df<-hepg2_sub.list[[k]]
+    tmp_df$z<-names(hepg2_sub.list)[k]
+    tmp_df<-tmp_df[order(tmp_df$qvalue),]
+    tmp<-tmp_df[tmp_df$pvalue<=0.01,]
+    if (nrow(tmp)>=50){
+      tmp_vec<-tmp$Description[1:50]
+    } else {tmp_vec<-tmp$Description}
+    k562_top_10<-c(hepg2_top_10, tmp_vec) ## if want to just keep top 10 pathways
+    hepg2_sub.df<-rbind(hepg2_sub.df, tmp_df)
+    }
+    ## subset dataframes
+    k562_sub.df<-k562_sub.df[,c("z", "qvalue", "Description")]
+    rownames(k562_sub.df)<-1:nrow(k562_sub.df)
+    k562_sub.df$cell.line<-"K562"
+    k562_sub.df$z<-paste(k562_sub.df$z, "_k", sep="")
+    hepg2_sub.df<-hepg2_sub.df[,c("z", "qvalue", "Description")]
+    rownames(hepg2_sub.df)<-1:nrow(hepg2_sub.df)
+    hepg2_sub.df$cell.line<-"HepG2"
+    ## combine and plot
+    combined_pathway<-rbind(hepg2_sub.df, k562_sub.df)
+    pathway_dcast<-reshape2::dcast(combined_pathway, z~Description, value.var = "qvalue")
+    rownames(pathway_dcast)<-pathway_dcast$z
+    pathway_dcast<-pathway_dcast[,!colnames(pathway_dcast) %in% "z"]
+    pathway_dcast<-pathway_dcast[,colnames(pathway_dcast) %in% hepg2_top_10 |colnames(pathway_dcast) %in%  k562_top_10]
+    pathway_dcast <- pathway_dcast %>% select_if(~any(. <=0.01 ))
+    pathway_dcast<-(-log10(pathway_dcast))
+    pathway_dcast[is.na(pathway_dcast)]<-0
+    vec<-ifelse((rownames(pathway_dcast) %like% "_k")==TRUE, "K562", "HepG2")
+    ## order same as module dendrogram
+    row_dend = as.dendrogram(hclust(amap::Dist((as.matrix(factor_combined_df[,!colnames(factor_combined_df) %in% "group"])), 
+                                               method="pearson"), method="average"))
+    
+    ## pathway order
+      rowInd = order.dendrogram(row_dend)
+      dend_order.1<- rownames(factor_combined_df[rowInd, ])
+      module_data_ordered<-as.data.frame(dend_order.1)
+      colnames(module_data_ordered)<-"z"
+      pathway_dcast$z<-rownames(pathway_dcast)
+      module_data_ordered<-as.data.frame(module_data_ordered[module_data_ordered$z %in% rownames(pathway_dcast),])
+      colnames(module_data_ordered)<-"z"
+      pathway_dcast$z<-rownames(pathway_dcast)
+      pathway_dcast<-left_join(module_data_ordered, pathway_dcast, by="z")
+      pathway_dcast$cl<-ifelse(pathway_dcast$z %like% "_k", "K562", "HepG2")
+    
+    dend_pe<-as.dendrogram(hclust(amap::Dist(as.matrix(t(pathway_dcast[,!colnames(pathway_dcast) %in% c("z", "cl")])), method="euclidean"), method="ward.D2")) 
+    row_ha = rowAnnotation(bar = pathway_dcast$cl, col = list(bar = c("K562" = "#40e0d0", "HepG2" = "#ff2167")))
+    row_ha = HeatmapAnnotation(bar = pathway_dcast$cl, col = list(bar = c("K562" = "#40e0d0", "HepG2" = "#ff2167")))
+    # col_fun = colorRamp2(c(0,10,20, 30,40), c("white","#CCF5BB", "#98D1B5", "#6CB1BA", "#536FB8"))
+    col_fun = colorRamp2(c(0,4,8), c("white","#487cec","#1cd2ae"))
+    
+    ## if not significant, then make 0
+    pathway_dcast.forplot<-pathway_dcast[,!colnames(pathway_dcast) %in% c("z", "cl")]
+    export.df<-cbind(pathway_dcast.forplot, pathway_dcast[,colnames(pathway_dcast) %in% c("z", "cl")])
+    export.df.melt<-reshape2::melt(export.df)
+    export.df.melt<-export.df.melt[!export.df.melt$value==0,]
+    colnames(export.df.melt)<-c("Module", "Cell Line", "GO Term", "-log10(P Value)")
+    export.df.melt<-export.df.melt[!export.df.melt$`GO Term` %like% "HP_",] ## removed these from heatmap manually
+
+    pathway_dcast.forplot[pathway_dcast.forplot<(-log10(0.01))]<-0
+    if (i==1){
+          pdf(paste(similar_path, "C5_GOBP_pathwayenrichment.top10pathways.500genes.pdf", sep=""), width=20, height=16)
+    print(Heatmap(as.matrix(t(pathway_dcast.forplot)), cluster_columns = F , cluster_rows =dend_pe,  col=col_fun, 
+            name = "-log10(pvalue)", top_annotation = row_ha, row_names_gp = gpar(fontsize = 10)))
+        write.table(export.df.melt, paste(similar_path, "C5_GOBP_pathwayenrichment.top10pathways.500genes.SIGonly.txt", sep=""), sep="\t", row.names = F, col.names = F, quote = F)
+    dev.off()
+    } else {
+          pdf(paste(similar_path, "Hallmark_pathwayenrichment.top10pathways.500genes.pdf", sep=""), width=20, height=16)
+    print(Heatmap(as.matrix(t(pathway_dcast.forplot)), cluster_columns = F , cluster_rows =dend_pe,  col=col_fun, 
+            name = "-log10(pvalue)", top_annotation  = row_ha, row_names_gp = gpar(fontsize = 10)))
+        write.table(export.df.melt, paste(similar_path, "Hallmark_pathwayenrichment.top10pathways.500genes.SIGonly.txt", sep=""), sep="\t", row.names = F, col.names = F, quote = F)
+    dev.off()
+    }
+
+}
+```
